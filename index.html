@@ -163,6 +163,18 @@
           </div>
           <div class="notify" id="notify"></div>
         </section>
+
+        <section class="panel">
+          <h2><span class="n">٧</span>بانگهێشت بۆ گرووپی واتساپ</h2>
+          <label class="f">لینکی بانگهێشتی گرووپەکە
+            <input id="groupLink" dir="ltr" placeholder="https://chat.whatsapp.com/..." autocomplete="off"></label>
+          <p class="hint">لە واتساپ: گرووپەکە بکەرەوە ← ناوی گرووپ ← <b>Invite via link</b> ← <b>Copy link</b>، پاشان لێرە دایبنێ.</p>
+          <div class="row" style="margin:6px 0 12px">
+            <button class="btn" id="inviteEmailAll" type="button">✉️ ئیمەیڵ بۆ هەمووان</button>
+            <button class="btn" id="inviteCopy" type="button">📋 کۆپیکردنی نامەکە</button>
+          </div>
+          <div class="notify" id="invite"></div>
+        </section>
       </div>
 
       <div class="preview">
@@ -371,7 +383,7 @@
     $('modeRound').setAttribute('aria-pressed', String(state.mode === 'round'));
     $('modeBracket').setAttribute('aria-pressed', String(state.mode === 'bracket'));
   }
-  function refreshAll() { renderPairs(); renderKO(); renderNotify(); save(); draw(); }
+  function refreshAll() { renderPairs(); renderKO(); renderNotify(); renderInvite(); save(); draw(); }
 
   // ---------- notify players (WhatsApp / email) ----------
   function scheduleOf(ri) {
@@ -444,6 +456,46 @@
   $('copyAll').addEventListener('click', function () {
     var t = fullSchedule(state.view);
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('📋 خشتەکە کۆپی کرا'); }).catch(function () { prompt('کۆپی بکە:', t); });
+  });
+
+  // ---------- WhatsApp group invite ----------
+  function groupLink() {
+    var v = $('groupLink').value.trim();
+    return /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+/.test(v) ? v : '';
+  }
+  function inviteMessage(name) {
+    return ['سڵاو' + (name ? ' ' + name : '') + ' 👋',
+      '🏓 بەخێربێیت بۆ پاڵەوانێتی تێنسی سەر مێز!',
+      'تکایە بچۆ ناو گرووپی واتساپی پاڵەوانێتی بۆ ئەوەی هەموو هەواڵ، خشتە و کاتی یارییەکان وەربگریت:',
+      groupLink(),
+      'بۆ پرسیار: تێلیگرام @kaka2241'].join('\n');
+  }
+  function renderInvite() {
+    var link = groupLink();
+    if (!link) { $('invite').innerHTML = '<p class="hint">' + ($('groupLink').value.trim() ? 'ئەم لینکە دروست نییە — دەبێت بە https://chat.whatsapp.com/ دەست پێبکات.' : 'سەرەتا لینکی گرووپەکە دابنێ.') + '</p>'; return; }
+    var list = names();
+    $('invite').innerHTML = list.length ? list.map(function (name) {
+      var c = state.contacts[name] || {}, msg = inviteMessage(name), phone = waPhone(c.phone), key = 'inv|' + name;
+      var wa = phone ? '<a class="nbtn wa" target="_blank" rel="noopener" data-key="' + esc(key) + '" href="https://wa.me/' + phone + '?text=' + encodeURIComponent(msg) + '">🟢 واتساپ</a>' : '<span class="nbtn off">ژمارەی نییە</span>';
+      var em = c.email ? '<a class="nbtn em" data-key="' + esc(key) + '" href="mailto:' + encodeURIComponent(c.email) + '?subject=' + encodeURIComponent('گرووپی واتساپی پاڵەوانێتی تێنسی سەر مێز') + '&body=' + encodeURIComponent(msg) + '">✉️ ئیمەیڵ</a>' : '<span class="nbtn off">ئیمەیڵی نییە</span>';
+      return '<div class="nrow' + (state.sent[key] ? ' sent' : '') + '"><div><b>' + esc(name) + '</b><small dir="ltr">' + esc(c.phone || c.email || '') + '</small></div><div class="acts">' + wa + em + '</div></div>';
+    }).join('') : '<p class="hint">سەرەتا ناوی یاریزانەکان (یان فایلی CSV) بهێنە.</p>';
+  }
+  $('groupLink').addEventListener('input', function () { save(); renderInvite(); });
+  $('invite').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-key]'); if (!a) return;
+    state.sent[a.dataset.key] = true; save(); setTimeout(renderInvite, 300);
+  });
+  $('inviteEmailAll').addEventListener('click', function () {
+    if (!groupLink()) return toast('سەرەتا لینکی گرووپەکە دابنێ');
+    var emails = names().map(function (n) { return (state.contacts[n] || {}).email; }).filter(Boolean);
+    if (!emails.length) return toast('هیچ ئیمەیڵێک نییە — فایلی CSV ی Google Sheet بهێنە');
+    location.href = 'mailto:?bcc=' + encodeURIComponent(emails.join(',')) + '&subject=' + encodeURIComponent('گرووپی واتساپی پاڵەوانێتی تێنسی سەر مێز') + '&body=' + encodeURIComponent(inviteMessage(''));
+  });
+  $('inviteCopy').addEventListener('click', function () {
+    if (!groupLink()) return toast('سەرەتا لینکی گرووپەکە دابنێ');
+    var t = inviteMessage('');
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('📋 کۆپی کرا'); }).catch(function () { prompt('کۆپی بکە:', t); });
   });
 
   // ---------- poster drawing ----------
@@ -639,7 +691,7 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2400); }
   function save() {
-    try { localStorage.setItem('tt-pairs', JSON.stringify({ names: $('names').value, pairs: state.pairs, title: $('title').value, day: $('day').value, start: $('start').value, interval: $('interval').value, tables: $('tables').value, showTime: $('showTime').checked, rounds: state.rounds, view: state.view, mode: state.mode, contacts: state.contacts, sent: state.sent })); } catch (e) { /* storage unavailable */ }
+    try { localStorage.setItem('tt-pairs', JSON.stringify({ names: $('names').value, pairs: state.pairs, title: $('title').value, day: $('day').value, start: $('start').value, interval: $('interval').value, tables: $('tables').value, showTime: $('showTime').checked, rounds: state.rounds, view: state.view, mode: state.mode, contacts: state.contacts, sent: state.sent, groupLink: $('groupLink').value })); } catch (e) { /* storage unavailable */ }
   }
   function load() {
     try {
@@ -650,6 +702,7 @@
       if (Array.isArray(d.rounds) && d.rounds.length) state.rounds = d.rounds;
       state.view = Math.min(+d.view || 0, state.rounds.length - 1); state.mode = d.mode === 'bracket' ? 'bracket' : 'round';
       state.contacts = d.contacts || {}; state.sent = d.sent || {};
+      if (d.groupLink) $('groupLink').value = d.groupLink;
     } catch (e) { /* ignore */ }
   }
 
